@@ -957,3 +957,30 @@ class TestResearchAssistantRequest:
         assistant = self._assistant_with_reply([], stop_reason="refusal")
         with pytest.raises(RuntimeError, match="refusal"):
             assistant._call_claude("question", system="system")
+
+    def test_streaming_refusal_raises(self):
+        """A refused stream yields no text; it must raise, not end quietly."""
+        from types import SimpleNamespace
+        assistant = self._assistant_with_reply([])
+        stream = MagicMock()
+        stream.__enter__.return_value = stream
+        stream.text_stream = iter([])
+        stream.get_final_message.return_value = SimpleNamespace(
+            content=[], stop_reason="refusal"
+        )
+        assistant._client.messages.stream.return_value = stream
+        with pytest.raises(RuntimeError, match="refusal"):
+            list(assistant._call_claude_streaming("question", system="system"))
+
+    def test_streaming_yields_text(self):
+        from types import SimpleNamespace
+        assistant = self._assistant_with_reply([])
+        stream = MagicMock()
+        stream.__enter__.return_value = stream
+        stream.text_stream = iter(["the ", "answer"])
+        stream.get_final_message.return_value = SimpleNamespace(
+            content=[SimpleNamespace(type="text", text="the answer")], stop_reason="end_turn"
+        )
+        assistant._client.messages.stream.return_value = stream
+        chunks = list(assistant._call_claude_streaming("question", system="system"))
+        assert "".join(chunks) == "the answer"

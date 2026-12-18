@@ -14,6 +14,9 @@ import os
 from pathlib import Path
 from typing import List, Dict
 
+MODEL = "claude-sonnet-5-5"
+MODEL_NAME = "Claude Sonnet 5.5"
+
 
 def _response_text(message) -> str:
     """Join the text blocks of a Claude response.
@@ -105,7 +108,7 @@ Extract all citations now. Return ONLY the JSON object, no other text.
     print()
     
     message = client.messages.create(
-        model="claude-sonnet-5-5",
+        model=MODEL,
         max_tokens=16000,
         messages=[
             {"role": "user", "content": prompt}
@@ -151,7 +154,7 @@ def save_citations(citations_data: Dict, output_dir: Path, source_name: str):
     with open(md_path, 'w', encoding='utf-8') as f:
         f.write(f"# Citations Extracted by Claude AI\n\n")
         f.write(f"**Source:** {source_name}\n")
-        f.write(f"**Extraction Method:** AI-powered (Claude Sonnet 4)\n\n")
+        f.write(f"**Extraction Method:** AI-powered ({MODEL_NAME})\n\n")
         
         if 'citations' in citations_data:
             citations = citations_data['citations']

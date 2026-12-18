@@ -212,6 +212,8 @@ When summarizing papers:
         ) as stream:
             for text in stream.text_stream:
                 yield text
+            # A refusal streams no text; raise, as the non-streaming path does.
+            _response_text(stream.get_final_message())
 
     def ask(
         self,
