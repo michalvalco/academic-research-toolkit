@@ -330,8 +330,8 @@ class TestResearchAssistantInit:
         assistant = ResearchAssistant(dry_run=True)
 
         assert assistant.vector_store is None
-        assert assistant.model == "claude-sonnet-4-20250514"
-        assert assistant.max_tokens == 4096
+        assert assistant.model == "claude-sonnet-5-5"
+        assert assistant.max_tokens == 16000
         assert assistant.dry_run is True
 
     def test_init_with_vector_store(self):
@@ -913,3 +913,47 @@ class TestErrorHandling:
         valid_citations = [c for c in citations if c is not None]
         report = detector.generate_gap_report(valid_citations)
         assert "summary" in report
+
+
+class TestResearchAssistantRequest:
+    """The request sent to Claude and the reading of its reply (fake client)."""
+
+    @staticmethod
+    def _assistant_with_reply(content, stop_reason="end_turn"):
+        from types import SimpleNamespace
+        from academic_research_toolkit.intelligence.assistant import ResearchAssistant
+
+        reply = SimpleNamespace(
+            content=content,
+            stop_reason=stop_reason,
+            usage=SimpleNamespace(input_tokens=10, output_tokens=5),
+        )
+        assistant = ResearchAssistant()
+        assistant._client = MagicMock()
+        assistant._client.messages.create.return_value = reply
+        return assistant
+
+    def test_sends_no_sampling_parameters(self):
+        """Claude Sonnet 5.5 refuses temperature, top_p and top_k (400)."""
+        from types import SimpleNamespace
+        assistant = self._assistant_with_reply([SimpleNamespace(type="text", text="ok")])
+        assistant._call_claude("question", system="system")
+        kwargs = assistant._client.messages.create.call_args.kwargs
+        assert kwargs["model"] == "claude-sonnet-5-5"
+        for key in ("temperature", "top_p", "top_k"):
+            assert key not in kwargs
+
+    def test_reads_text_after_a_thinking_block(self):
+        """A Sonnet 5.5 reply can begin with a thinking block."""
+        from types import SimpleNamespace
+        assistant = self._assistant_with_reply([
+            SimpleNamespace(type="thinking", thinking=""),
+            SimpleNamespace(type="text", text="the answer"),
+        ])
+        assert assistant._call_claude("question", system="system") == "the answer"
+
+    def test_refusal_raises(self):
+        """A declined request is an error, not an empty answer."""
+        assistant = self._assistant_with_reply([], stop_reason="refusal")
+        with pytest.raises(RuntimeError, match="refusal"):
+            assistant._call_claude("question", system="system")

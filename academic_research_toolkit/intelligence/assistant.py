@@ -15,6 +15,17 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _response_text(response: Any) -> str:
+    """Join the text blocks of a Claude response.
+
+    Claude Sonnet 5.5 thinks by default, so a response can begin with a
+    thinking block, and ``content[0].text`` would fail on it.
+    """
+    if getattr(response, "stop_reason", None) == "refusal":
+        raise RuntimeError("Claude declined the request (stop_reason: refusal)")
+    return "".join(block.text for block in response.content if block.type == "text")
+
+
 class ResearchAssistant:
     """AI-powered research assistant using Claude.
 
@@ -23,9 +34,10 @@ class ResearchAssistant:
     """
 
     # Default model settings
-    DEFAULT_MODEL = "claude-sonnet-4-20250514"
-    DEFAULT_MAX_TOKENS = 4096
-    DEFAULT_TEMPERATURE = 0.7
+    # Claude Sonnet 5.5 refuses a non-default temperature, top_p or top_k, and
+    # its max_tokens covers its thinking as well as the reply.
+    DEFAULT_MODEL = "claude-sonnet-5-5"
+    DEFAULT_MAX_TOKENS = 16000
 
     # System prompts
     SYSTEM_PROMPT_QA = """You are a research assistant helping with academic research questions.
@@ -50,7 +62,6 @@ When summarizing papers:
         vector_store: Optional["VectorStore"] = None,
         model: str = DEFAULT_MODEL,
         max_tokens: int = DEFAULT_MAX_TOKENS,
-        temperature: float = DEFAULT_TEMPERATURE,
         dry_run: bool = False,
     ):
         """Initialize the research assistant.
@@ -59,13 +70,11 @@ When summarizing papers:
             vector_store: Optional vector store for RAG.
             model: Claude model to use.
             max_tokens: Maximum tokens in response.
-            temperature: Sampling temperature (0-1).
             dry_run: If True, don't make API calls (for testing/cost awareness).
         """
         self.vector_store = vector_store
         self.model = model
         self.max_tokens = max_tokens
-        self.temperature = temperature
         self.dry_run = dry_run
 
         self._client = None
@@ -157,7 +166,6 @@ When summarizing papers:
         response = self.client.messages.create(
             model=self.model,
             max_tokens=self.max_tokens,
-            temperature=self.temperature,
             system=system,
             messages=[{"role": "user", "content": full_message}],
         )
@@ -167,7 +175,7 @@ When summarizing papers:
             self._token_usage["input_tokens"] += response.usage.input_tokens
             self._token_usage["output_tokens"] += response.usage.output_tokens
 
-        return response.content[0].text
+        return _response_text(response)
 
     def _call_claude_streaming(
         self,
@@ -199,7 +207,6 @@ When summarizing papers:
         with self.client.messages.stream(
             model=self.model,
             max_tokens=self.max_tokens,
-            temperature=self.temperature,
             system=system,
             messages=[{"role": "user", "content": full_message}],
         ) as stream:

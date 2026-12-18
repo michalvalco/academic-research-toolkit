@@ -15,6 +15,17 @@ from pathlib import Path
 from typing import List, Dict
 
 
+def _response_text(message) -> str:
+    """Join the text blocks of a Claude response.
+
+    Claude Sonnet 5.5 thinks by default, so a response can begin with a
+    thinking block, and ``content[0].text`` would fail on it.
+    """
+    if message.stop_reason == "refusal":
+        raise RuntimeError("Claude declined the request (stop_reason: refusal)")
+    return "".join(block.text for block in message.content if block.type == "text")
+
+
 def extract_citations_with_claude(markdown_text: str, api_key: str = None) -> Dict:
     """
     Use Claude to extract citations from markdown text.
@@ -90,20 +101,19 @@ Extract all citations now. Return ONLY the JSON object, no other text.
     # Call Claude API
     print("📡 Sending to Claude API for citation extraction...")
     print(f"   Text length: {len(markdown_text):,} characters")
-    print(f"   Estimated cost: ~${len(markdown_text) / 1000000 * 3:.2f}")
+    print(f"   Estimated cost: ~${len(markdown_text) / 1000000 * 2:.2f}")
     print()
     
     message = client.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=4000,
-        temperature=0,  # Low temperature for factual extraction
+        model="claude-sonnet-5-5",
+        max_tokens=16000,
         messages=[
             {"role": "user", "content": prompt}
         ]
     )
     
     # Extract the response
-    response_text = message.content[0].text
+    response_text = _response_text(message)
     
     # Parse JSON response
     # Remove markdown code blocks if present
