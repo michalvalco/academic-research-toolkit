@@ -14,6 +14,20 @@ import os
 from pathlib import Path
 from typing import List, Dict
 
+MODEL = "claude-sonnet-5-5"
+MODEL_NAME = "Claude Sonnet 5.5"
+
+
+def _response_text(message) -> str:
+    """Join the text blocks of a Claude response.
+
+    Claude Sonnet 5.5 thinks by default, so a response can begin with a
+    thinking block, and ``content[0].text`` would fail on it.
+    """
+    if message.stop_reason == "refusal":
+        raise RuntimeError("Claude declined the request (stop_reason: refusal)")
+    return "".join(block.text for block in message.content if block.type == "text")
+
 
 def extract_citations_with_claude(markdown_text: str, api_key: str = None) -> Dict:
     """
@@ -90,20 +104,19 @@ Extract all citations now. Return ONLY the JSON object, no other text.
     # Call Claude API
     print("📡 Sending to Claude API for citation extraction...")
     print(f"   Text length: {len(markdown_text):,} characters")
-    print(f"   Estimated cost: ~${len(markdown_text) / 1000000 * 3:.2f}")
+    print(f"   Estimated cost: ~${len(markdown_text) / 1000000 * 2:.2f}")
     print()
     
     message = client.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=4000,
-        temperature=0,  # Low temperature for factual extraction
+        model=MODEL,
+        max_tokens=16000,
         messages=[
             {"role": "user", "content": prompt}
         ]
     )
     
     # Extract the response
-    response_text = message.content[0].text
+    response_text = _response_text(message)
     
     # Parse JSON response
     # Remove markdown code blocks if present
@@ -141,7 +154,7 @@ def save_citations(citations_data: Dict, output_dir: Path, source_name: str):
     with open(md_path, 'w', encoding='utf-8') as f:
         f.write(f"# Citations Extracted by Claude AI\n\n")
         f.write(f"**Source:** {source_name}\n")
-        f.write(f"**Extraction Method:** AI-powered (Claude Sonnet 4)\n\n")
+        f.write(f"**Extraction Method:** AI-powered ({MODEL_NAME})\n\n")
         
         if 'citations' in citations_data:
             citations = citations_data['citations']

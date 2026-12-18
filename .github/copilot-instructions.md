@@ -407,7 +407,8 @@ Each tool should have:
 ## API Usage Guidelines
 
 ### Claude API Calls
-- Use temperature=0 for factual extraction
+- Do not send `temperature`, `top_p` or `top_k`: Claude Sonnet 5.5 refuses a non-default value, and the `anthropic` 2.x SDK's API version refuses any (400)
+- Read the reply from the `text` blocks of `content`, never `content[0].text`: a response can begin with a thinking block
 - Provide clear, structured prompts
 - Always estimate cost before API calls
 - Show cost to user after each operation

@@ -31,6 +31,17 @@ from pdf_processor import PDFProcessor
 from theme_analyzer import ThemeAnalyzer
 
 
+def _response_text(message) -> str:
+    """Join the text blocks of a Claude response.
+
+    Claude Sonnet 5.5 thinks by default, so a response can begin with a
+    thinking block, and ``content[0].text`` would fail on it.
+    """
+    if message.stop_reason == "refusal":
+        raise RuntimeError("Claude declined the request (stop_reason: refusal)")
+    return "".join(block.text for block in message.content if block.type == "text")
+
+
 class ResearchLibraryAgent:
     """Batch processor for academic research libraries"""
     
@@ -188,7 +199,7 @@ class ResearchLibraryAgent:
             text = text.split('## Extracted Text', 1)[1]
         
         # Estimate cost (input tokens)
-        estimated_cost = len(text) / 1000000 * 3  # $3 per million tokens (approximate)
+        estimated_cost = len(text) / 1000000 * 2  # $2 per million input tokens, Sonnet 5.5 (approximate)
         
         prompt = f"""Extract all citations from this academic text. Focus on:
 - Books (Author. Year. Title. Location: Publisher.)
@@ -222,13 +233,12 @@ TEXT:
         
         try:
             message = self.client.messages.create(
-                model="claude-sonnet-4-20250514",
-                max_tokens=4000,
-                temperature=0,
+                model="claude-sonnet-5-5",
+                max_tokens=16000,
                 messages=[{"role": "user", "content": prompt}]
             )
             
-            response_text = message.content[0].text
+            response_text = _response_text(message)
             
             # Clean JSON
             if response_text.startswith("```"):
@@ -313,13 +323,12 @@ Keep it scholarly but accessible. Use markdown formatting.
         
         try:
             message = self.client.messages.create(
-                model="claude-sonnet-4-20250514",
-                max_tokens=3000,
-                temperature=0.3,
+                model="claude-sonnet-5-5",
+                max_tokens=16000,
                 messages=[{"role": "user", "content": prompt}]
             )
             
-            briefing = message.content[0].text
+            briefing = _response_text(message)
             
             # Add header with metadata
             full_briefing = f"""# Research Library Analysis
@@ -351,7 +360,7 @@ Keep it scholarly but accessible. Use markdown formatting.
             print(f"📄 Saved to: {briefing_path}")
             
             # Estimate cost
-            cost = len(prompt) / 1000000 * 3
+            cost = len(prompt) / 1000000 * 2
             self.total_api_cost += cost
             
         except Exception as e:
